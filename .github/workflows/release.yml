@@ -13,7 +13,9 @@
 #                    platform and architecture being built;
 #                  * no Dependencies/: the libraries are the release's.
 #                Then tags it with the version, publishes the GitHub release
-#                with the archives, and pushes the commit to master — last,
+#                with the archives — its notes what every pull request merged
+#                since the last release said (scripts/release_notes.py) — and
+#                pushes the commit to master — last,
 #                so master never names archives that are not up yet. Master
 #                and the tag then build from the same archives. A version
 #                already released is re-released: its release and tag are
@@ -38,6 +40,8 @@ on:
 
 permissions:
   contents: write
+  # The release's notes are read from the pull requests it holds.
+  pull-requests: read
 
 env:
   TAG: ${{ inputs.version }}
@@ -150,6 +154,12 @@ jobs:
                       f"{spec.get('identity')}: not depended on by version ({kind} {requirement})"
           EOF
           rm manifest.json
+      # Before anything is replaced or published: a release is not made
+      # with notes that could not be written.
+      - name: Release notes
+        run: |
+          python3 scripts/release_notes.py "$TAG" --head "$GITHUB_SHA" > notes.md
+          cat notes.md
       - name: Tag and publish
         run: |
           # A re-release replaces the version's release and tag, only now,
@@ -162,7 +172,7 @@ jobs:
           # A draft until every archive is up, so nobody resolves a release
           # that is missing one.
           gh release create "$TAG" dist/*.zip --verify-tag --draft --title "$TAG" \
-            --notes "Prebuilt ThorVG for every platform; SwiftPM downloads the one it builds for."
+            --notes-file notes.md
           gh release edit "$TAG" --draft=false
           # Master builds from this release from now on. Refused if master
           # moved during the run: run the release again on the new master.
